@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DLL Execution Tracer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:           #0d1117;
+  --surface:      #161b22;
+  --elevated:     #1c2128;
+  --border:       #30363d;
+  --border-faint: #21262d;
+  --text:         #e6edf3;
+  --muted:        #8b949e;
+  --faint:        #484f58;
+  --accent:       #58a6ff;
+  --accent-dim:   rgba(88,166,255,.12);
+  --accent-ring:  rgba(88,166,255,.28);
+  --green:        #3fb950;
+  --green-dim:    rgba(63,185,80,.10);
+  --green-ring:   rgba(63,185,80,.30);
+  --yellow:       #e3b341;
+  --yellow-dim:   rgba(227,179,65,.16);
+  --node-bg:      #0e1d2e;
+  --node-border:  #1f4b6e;
+  --node-head-bg: #163455;
+  --node-text:    #79c0ff;
+  --r-sm: 6px; --r-md: 8px; --r-lg: 12px; --r-xl: 16px;
+}
+
+html, body { background: var(--bg); color: var(--text); font-family: 'Outfit', system-ui, sans-serif; min-height: 100vh; }
+
+/* ── Header ── */
+.hdr {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 14px 28px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.hdr-icon {
+  width: 32px; height: 32px;
+  background: linear-gradient(135deg, #163455 0%, #0e1d2e 100%);
+  border: 1px solid var(--node-border);
+  border-radius: var(--r-md);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 15px; color: var(--node-text);
+  flex-shrink: 0;
+}
+.hdr-text h1 { font-size: 14px; font-weight: 600; letter-spacing: -.01em; color: var(--text); }
+.hdr-text p  { font-size: 12px; color: var(--muted); margin-top: 1px; }
+
+/* ── Layout ── */
+.main {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 24px 28px 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ── Controls ── */
+.controls { display: flex; align-items: center; gap: 8px; }
+
+.btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 7px 15px;
+  font-family: 'Outfit', sans-serif; font-size: 13px; font-weight: 500;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  cursor: pointer;
+  transition: background .13s, border-color .13s, opacity .13s;
+  letter-spacing: -.01em;
+}
+.btn:hover:not(:disabled) { background: var(--elevated); border-color: var(--faint); }
+.btn:disabled { opacity: .28; cursor: not-allowed; }
+.btn-nav {
+  background: var(--accent-dim);
+  border-color: var(--accent-ring);
+  color: var(--accent);
+}
+.btn-nav:hover:not(:disabled) { background: rgba(88,166,255,.18); border-color: rgba(88,166,255,.45); }
+
+.counter {
+  margin-left: auto;
+  font-family: 'Fira Code', monospace; font-size: 12px;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--border-faint);
+  padding: 5px 12px; border-radius: var(--r-md);
+}
+
+/* ── Step card ── */
+.step-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+}
+.step-card-top {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-faint);
+  display: flex; align-items: center; gap: 8px;
+}
+.frame-badge {
+  font-family: 'Fira Code', monospace; font-size: 11px; font-weight: 500;
+  color: var(--accent);
+  background: var(--accent-dim);
+  border: 1px solid var(--accent-ring);
+  padding: 3px 10px; border-radius: 20px;
+  letter-spacing: .02em;
+}
+.step-note {
+  padding: 13px 16px;
+  font-size: 14px; line-height: 1.65; color: var(--text);
+  border-bottom: 1px solid var(--border-faint);
+}
+.exec-line {
+  padding: 9px 16px;
+  font-family: 'Fira Code', monospace; font-size: 12.5px; color: var(--green);
+  display: flex; align-items: center; gap: 8px;
+  background: var(--green-dim);
+}
+.exec-line span { color: var(--green); opacity: .6; }
+
+/* ── Two-col panels ── */
+.panels { display: grid; grid-template-columns: 1fr 2fr; gap: 14px; }
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+}
+.panel-hdr {
+  font-size: 10.5px; font-weight: 600; text-transform: uppercase;
+  letter-spacing: .08em; color: var(--muted);
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--border-faint);
+  background: var(--elevated);
+}
+.panel-body { padding: 12px 13px; }
+
+/* Locals */
+.locals-wrap { display: flex; flex-wrap: wrap; gap: 6px; min-height: 32px; }
+.local-tag {
+  background: var(--elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  padding: 4px 10px;
+  font-family: 'Fira Code', monospace; font-size: 12px;
+  display: flex; align-items: center; gap: 4px;
+}
+.local-key { color: var(--muted); }
+.local-eq  { color: var(--faint); }
+.local-val { color: var(--accent); }
+.empty-hint { color: var(--faint); font-size: 12px; font-family: 'Fira Code', monospace; font-style: italic; }
+
+/* Heap */
+.heap-wrap { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-start; min-height: 32px; }
+
+.hobj {
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  overflow: hidden;
+  min-width: 138px;
+  background: var(--bg);
+}
+.hobj-head {
+  font-family: 'Fira Code', monospace; font-size: 11px; font-weight: 600;
+  padding: 6px 10px; text-align: center;
+  background: var(--elevated); border-bottom: 1px solid var(--border-faint);
+  color: var(--muted); letter-spacing: .03em;
+}
+.hobj-head.node { background: var(--node-head-bg); border-color: var(--node-border); color: var(--node-text); }
+.hrow {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 4px 10px; gap: 14px;
+  font-family: 'Fira Code', monospace; font-size: 11.5px;
+  border-top: 1px solid var(--border-faint);
+  transition: background .25s;
+}
+.hrow.changed { background: var(--yellow-dim); }
+.hrow .k { color: var(--muted); }
+.hrow .v { color: var(--text); }
+.hrow .v-data { color: var(--node-text); }
+
+/* ── Code panels ── */
+.code-panels { display: grid; grid-template-columns: 1fr 2fr; gap: 14px; }
+
+.code-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+}
+.code-block { font-family: 'Fira Code', monospace; font-size: 12px; line-height: 1.6; }
+
+.cl {
+  display: flex; align-items: stretch;
+  transition: background .13s;
+}
+.cl .ln {
+  min-width: 36px; width: 36px;
+  text-align: right; padding: 2px 10px 2px 0;
+  font-size: 10.5px; color: var(--faint);
+  background: var(--elevated);
+  border-right: 1px solid var(--border-faint);
+  display: flex; align-items: center; justify-content: flex-end;
+  user-select: none; flex-shrink: 0;
+}
+.cl .bar { width: 3px; min-width: 3px; background: transparent; }
+.cl .src { white-space: pre; color: var(--muted); padding: 2px 12px; flex: 1; }
+
+.cl.active { background: var(--green-dim); }
+.cl.active .ln { color: var(--green); background: rgba(63,185,80,.08); border-right-color: var(--green-ring); }
+.cl.active .bar { background: var(--green); }
+.cl.active .src { color: var(--text); }
+
+/* ── Responsive ── */
+@media (max-width: 720px) {
+  .panels, .code-panels { grid-template-columns: 1fr; }
+  .main { padding: 16px; }
+}
+</style>
+</head>
+<body>
+
+<header class="hdr">
+  <div class="hdr-icon">↔</div>
+  <div class="hdr-text">
+    <h1>Doubly Linked List — Execution Tracer</h1>
+    <p>Step through every line of Python as it runs</p>
+  </div>
+</header>
+
+<main class="main">
+
+  <div class="controls">
+    <button class="btn" id="b-prev" onclick="step(-1)">← Prev</button>
+    <button class="btn btn-nav" id="b-next" onclick="step(1)">Next →</button>
+    <button class="btn" id="b-reset" onclick="goto(0)">Reset</button>
+    <span class="counter" id="counter"></span>
+  </div>
+
+  <div class="step-card">
+    <div class="step-card-top">
+      <span class="frame-badge" id="frame"></span>
+    </div>
+    <div class="step-note" id="note"></div>
+    <div class="exec-line"><span>▶</span><span id="execline" style="color:var(--green);opacity:1"></span></div>
+  </div>
+
+  <div class="panels">
+    <div class="panel">
+      <div class="panel-hdr">Variables in current frame</div>
+      <div class="panel-body"><div class="locals-wrap" id="locals"></div></div>
+    </div>
+    <div class="panel">
+      <div class="panel-hdr">Objects on the heap</div>
+      <div class="panel-body"><div class="heap-wrap" id="heap"></div></div>
+    </div>
+  </div>
+
+  <div class="code-panels">
+    <div class="code-panel">
+      <div class="panel-hdr" style="padding:9px 14px;border-bottom:1px solid var(--border-faint);">Driver code</div>
+      <div class="code-block" id="driver"></div>
+    </div>
+    <div class="code-panel">
+      <div class="panel-hdr" style="padding:9px 14px;border-bottom:1px solid var(--border-faint);">Class definitions</div>
+      <div class="code-block" id="classcode"></div>
+    </div>
+  </div>
+
+</main>
+
+<script>
+const driverLines = [
+  "dll = DoublyLinkedList()",
+  "dll.append(1)",
+  "dll.append(2)",
+  "dll.append(3)",
+  "dll.prepend(0)",
+];
+
+const classLines = [
+  {n:1,  s:"class Node:"},
+  {n:2,  s:"    def __init__(self, data):"},
+  {n:3,  s:"        self.data = data"},
+  {n:4,  s:"        self.prev = None"},
+  {n:5,  s:"        self.next = None"},
+  {n:null, s:""},
+  {n:7,  s:"class DoublyLinkedList:"},
+  {n:8,  s:"    def __init__(self):"},
+  {n:9,  s:"        self.head = None"},
+  {n:10, s:"        self.tail = None"},
+  {n:11, s:"        self._size = 0"},
+  {n:null, s:""},
+  {n:13, s:"    def append(self, data):"},
+  {n:14, s:"        node = Node(data)"},
+  {n:15, s:"        if self.tail is None:"},
+  {n:16, s:"            self.head = self.tail = node"},
+  {n:17, s:"        else:"},
+  {n:18, s:"            node.prev = self.tail"},
+  {n:19, s:"            self.tail.next = node"},
+  {n:20, s:"            self.tail = node"},
+  {n:21, s:"        self._size += 1"},
+  {n:null, s:""},
+  {n:23, s:"    def prepend(self, data):"},
+  {n:24, s:"        node = Node(data)"},
+  {n:25, s:"        if self.head is None:"},
+  {n:26, s:"            self.head = self.tail = node"},
+  {n:27, s:"        else:"},
+  {n:28, s:"            node.next = self.head"},
+  {n:29, s:"            self.head.prev = node"},
+  {n:30, s:"            self.head = node"},
+  {n:31, s:"        self._size += 1"},
+];
+
+let S = { driver:-1, line:0, frame:"module", locals:{}, dll:null, nodes:{}, order:[] };
+const steps = [];
+function rec(note){
+  steps.push({
+    driver:S.driver, line:S.line, frame:S.frame,
+    locals:{...S.locals},
+    dll:S.dll?{...S.dll}:null,
+    nodes:JSON.parse(JSON.stringify(S.nodes)),
+    order:[...S.order],
+    note
+  });
+}
+
+S.driver=0; S.line=0; S.frame="module"; S.locals={};
+rec("Call DoublyLinkedList(). Python allocates a blank object and runs its __init__.");
+S.frame="__init__"; S.locals={self:"→ list"}; S.dll={head:"—",tail:"—",size:"—"}; S.line=8;
+rec("Enter __init__. self is the new, still-empty object.");
+S.line=9; S.dll.head="None"; rec("self.head = None");
+S.line=10; S.dll.tail="None"; rec("self.tail = None");
+S.line=11; S.dll.size=0; rec("self._size = 0");
+S.driver=0; S.line=0; S.frame="module"; S.locals={dll:"→ list"};
+rec("Return. dll now refers to the empty list (head=None, tail=None, _size=0).");
+
+function doAppend(di, val){
+  const id=String(val);
+  S.driver=di; S.line=0; S.frame="module"; S.locals={dll:"→ list"};
+  rec("Call dll.append("+val+").");
+  S.frame="append"; S.locals={self:"→ list", data:val}; S.line=13;
+  rec("Enter append. self = the list, data = "+val+".");
+  S.line=14; S.nodes[id]={prev:"None",next:"None"}; S.order.push(id); S.locals.node="Node("+val+")";
+  rec("node = Node("+val+"). A new node is built: data="+val+", prev=None, next=None.");
+  const empty = S.dll.tail==="None";
+  S.line=15;
+  rec("if self.tail is None  →  tail is "+(empty?"None, so this is True.":"Node("+S.dll.tail+"), so this is False."));
+  if(empty){
+    S.line=16; S.dll.head=id; S.dll.tail=id;
+    rec("self.head = self.tail = node  →  both head and tail point to Node("+val+").");
+  } else {
+    const oldTail=S.dll.tail;
+    S.line=18; S.nodes[id].prev=oldTail;
+    rec("node.prev = self.tail  →  Node("+val+").prev points back to Node("+oldTail+").");
+    S.line=19; S.nodes[oldTail].next=id;
+    rec("self.tail.next = node  →  Node("+oldTail+").next points forward to Node("+val+").");
+    S.line=20; S.dll.tail=id;
+    rec("self.tail = node  →  tail advances to Node("+val+").");
+  }
+  S.line=21; S.dll.size=S.dll.size+1;
+  rec("self._size += 1  →  size is now "+S.dll.size+".");
+  S.driver=di; S.line=0; S.frame="module"; S.locals={dll:"→ list"};
+  rec("Return to module level.");
+}
+
+doAppend(1,1);
+doAppend(2,2);
+doAppend(3,3);
+
+(function(){
+  const val=0, id="0";
+  S.driver=4; S.line=0; S.frame="module"; S.locals={dll:"→ list"};
+  rec("Call dll.prepend(0).");
+  S.frame="prepend"; S.locals={self:"→ list", data:val}; S.line=23;
+  rec("Enter prepend. self = the list, data = 0.");
+  S.line=24; S.nodes[id]={prev:"None",next:"None"}; S.order.push(id); S.locals.node="Node(0)";
+  rec("node = Node(0). New node built: data=0, prev=None, next=None.");
+  const oldHead=S.dll.head;
+  S.line=25;
+  rec("if self.head is None  →  head is Node("+oldHead+"), so this is False.");
+  S.line=28; S.nodes[id].next=oldHead;
+  rec("node.next = self.head  →  Node(0).next points to the old head, Node("+oldHead+").");
+  S.line=29; S.nodes[oldHead].prev=id;
+  rec("self.head.prev = node  →  Node("+oldHead+").prev points back to Node(0).");
+  S.line=30; S.dll.head=id;
+  rec("self.head = node  →  head retreats to Node(0).");
+  S.line=31; S.dll.size=S.dll.size+1;
+  rec("self._size += 1  →  size is now "+S.dll.size+".");
+  S.driver=4; S.line=0; S.frame="module"; S.locals={dll:"→ list"};
+  rec("Return. Final list: 0 ↔ 1 ↔ 2 ↔ 3.");
+})();
+
+// ── Rendering ──
+let cur = 0;
+
+function fmtRef(v){
+  if(v==null || v==="—") return "—";
+  if(v==="None") return "None";
+  return "Node("+v+")";
+}
+
+function displayOrder(st){
+  if(!st.dll) return [];
+  const out=[], seen=new Set();
+  let h=st.dll.head;
+  while(h && h!=="None" && h!=="—" && st.nodes[h] && !seen.has(h)){
+    out.push(h); seen.add(h); h=st.nodes[h].next;
+  }
+  for(const id of st.order){ if(!seen.has(id)){ out.push(id); seen.add(id); } }
+  return out;
+}
+
+function esc(s){ return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+
+function render(){
+  const st   = steps[cur];
+  const prev = cur > 0 ? steps[cur-1] : null;
+
+  document.getElementById("counter").textContent = (cur+1) + " / " + steps.length;
+  document.getElementById("b-prev").disabled = cur === 0;
+  document.getElementById("b-next").disabled = cur === steps.length - 1;
+
+  document.getElementById("frame").textContent =
+    st.frame === "module" ? "module (top level)" : st.frame + "()";
+  document.getElementById("note").textContent = st.note;
+
+  let lineText = "";
+  if(st.line){
+    const cl = classLines.find(l => l.n === st.line);
+    if(cl) lineText = cl.s.trim();
+  } else if(st.driver >= 0){
+    lineText = driverLines[st.driver];
+  }
+  document.getElementById("execline").textContent = lineText;
+
+  // locals
+  const localsEl = document.getElementById("locals");
+  const keys = Object.keys(st.locals);
+  if(keys.length === 0){
+    localsEl.innerHTML = '<span class="empty-hint">none yet</span>';
+  } else {
+    localsEl.innerHTML = keys.map(k => {
+      const v = st.locals[k];
+      return `<span class="local-tag"><span class="local-key">${esc(k)}</span><span class="local-eq">=</span><span class="local-val">${esc(String(v))}</span></span>`;
+    }).join("");
+  }
+
+  // heap
+  let html = "";
+  if(st.dll){
+    const ch = f => prev && prev.dll && String(prev.dll[f]) !== String(st.dll[f]) ? " changed" : "";
+    html += `<div class="hobj">
+      <div class="hobj-head">dll : DoublyLinkedList</div>
+      <div class="hrow${ch("head")}"><span class="k">head</span><span class="v">${esc(fmtRef(st.dll.head))}</span></div>
+      <div class="hrow${ch("tail")}"><span class="k">tail</span><span class="v">${esc(fmtRef(st.dll.tail))}</span></div>
+      <div class="hrow${ch("size")}"><span class="k">_size</span><span class="v">${st.dll.size}</span></div>
+    </div>`;
+  }
+  for(const id of displayOrder(st)){
+    const nd = st.nodes[id];
+    const pn = prev && prev.nodes[id];
+    const isNew = !pn;
+    const ch = f => (isNew || (pn && String(pn[f]) !== String(nd[f]))) ? " changed" : "";
+    html += `<div class="hobj">
+      <div class="hobj-head node${isNew ? " changed" : ""}">Node(${esc(id)})</div>
+      <div class="hrow${ch("prev")}"><span class="k">prev</span><span class="v">${esc(fmtRef(nd.prev))}</span></div>
+      <div class="hrow"><span class="k">data</span><span class="v-data">${esc(id)}</span></div>
+      <div class="hrow${ch("next")}"><span class="k">next</span><span class="v">${esc(fmtRef(nd.next))}</span></div>
+    </div>`;
+  }
+  document.getElementById("heap").innerHTML = html;
+
+  // driver code
+  document.getElementById("driver").innerHTML = driverLines.map((s, i) => {
+    const on = (st.line === 0 && st.driver === i) ? " active" : "";
+    return `<div class="cl${on}"><span class="ln">${i+1}</span><span class="bar"></span><span class="src">${esc(s)}</span></div>`;
+  }).join("");
+
+  // class code
+  document.getElementById("classcode").innerHTML = classLines.map(l => {
+    const on = (l.n !== null && st.line === l.n) ? " active" : "";
+    return `<div class="cl${on}"><span class="ln">${l.n ?? ""}</span><span class="bar"></span><span class="src">${esc(l.s || " ")}</span></div>`;
+  }).join("");
+}
+
+function step(d){ cur = Math.max(0, Math.min(steps.length-1, cur+d)); render(); }
+function goto(i){ cur = i; render(); }
+
+render();
+</script>
+</body>
+</html>
