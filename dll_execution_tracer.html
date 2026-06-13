@@ -99,6 +99,21 @@ html, body { background: var(--bg); color: var(--text); font-family: 'Outfit', s
   padding: 5px 12px; border-radius: var(--r-md);
 }
 
+/* ── Progress bar ── */
+.progress {
+  height: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border-faint);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: var(--r-sm);
+  transition: width .15s ease;
+}
+
 /* ── Step card ── */
 .step-card {
   background: var(--surface);
@@ -251,6 +266,8 @@ html, body { background: var(--bg); color: var(--text); font-family: 'Outfit', s
     <button class="btn" id="b-reset" onclick="goto(0)">Reset</button>
     <span class="counter" id="counter"></span>
   </div>
+
+  <div class="progress"><div class="progress-fill" id="progress-fill"></div></div>
 
   <div class="step-card">
     <div class="step-card-top">
@@ -433,6 +450,7 @@ function render(){
   const prev = cur > 0 ? steps[cur-1] : null;
 
   document.getElementById("counter").textContent = (cur+1) + " / " + steps.length;
+  document.getElementById("progress-fill").style.width = ((cur+1) / steps.length * 100) + "%";
   document.getElementById("b-prev").disabled = cur === 0;
   document.getElementById("b-next").disabled = cur === steps.length - 1;
 
